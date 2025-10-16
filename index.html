@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Enregistrement hors-ligne / Soumission</title>
+<style>
+:root {
+  --bg:#f6f8fb; 
+  --card:#fff; 
+  --accent:#2563eb; 
+  --muted:#6b7280;
+}
+* { box-sizing:border-box; }
+body { font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial; background:var(--bg); margin:0; padding:0; color:#111; }
+.app { max-width:900px; margin:0 auto; padding:12px; }
+header { display:flex; align-items:center; justify-content:space-between; padding:12px 0; flex-wrap:wrap; }
+header h1 { font-size:20px; flex:1; margin:0; }
+.menu { display:flex; gap:8px; flex-wrap:wrap; }
+button { padding:8px 12px; border-radius:8px; border:1px solid rgba(0,0,0,0.06); background:var(--card); cursor:pointer; }
+.btn-primary { background:var(--accent); color:#fff; border:none; }
+.grid { display:grid; grid-template-columns:1fr 320px; gap:16px; }
+.card { background:var(--card); padding:14px; border-radius:12px; box-shadow:0 4px 14px rgba(16,24,40,0.04); }
+label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+input,textarea,select { width:100%; padding:10px; border-radius:8px; border:1px solid #e6edf3; background:#fbfdff; margin-bottom:8px; }
+.list { max-height:360px; overflow:auto; margin-top:8px; }
+.item { padding:10px; border-radius:8px; border:1px solid #eef2ff; background:linear-gradient(180deg,#fff,#fbfbff); margin-bottom:8px; }
+.small { font-size:13px; color:var(--muted); }
+.row { display:flex; gap:8px; align-items:center; }
+.space { flex:1; }
+footer { margin-top:14px; text-align:center; color:var(--muted); font-size:13px; padding-bottom:20px; }
+.badge { padding:6px 8px; border-radius:999px; background:#eef2ff; color:#0b5394; font-weight:600; font-size:13px; }
+.danger { background:#fff0f0; color:#9b1c1c; }
+@media(max-width:880px){
+  .grid { grid-template-columns:1fr; }
+}
+@media(max-width:700px){
+  header { flex-direction:column; align-items:flex-start; }
+  .menu { width:100%; justify-content:flex-start; }
+  button { flex:1 1 auto; min-width:120px; }
+  .card { width:100%; padding:12px; }
+  input,textarea { font-size:14px; }
+}
+
+/* Slide panel */
+#slidePanel {
+  position:fixed;
+  top:0;
+  right:-260px;
+  width:260px;
+  height:100%;
+  background:#fff;
+  box-shadow:-4px 0 12px rgba(0,0,0,0.2);
+  transition:right 0.3s;
+  padding:16px;
+  z-index:1000;
+  display:flex;
+  flex-direction:column;
+}
+#slidePanel button { margin-bottom:12px; }
+#slidePanel h3 { margin:0 0 12px 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Enregistrement hors-ligne → soumettre plus tard</h1>
+    <div class="menu">
+      <div class="small">État réseau: <span id="onlineBadge" class="badge">?</span></div>
+      <button id="openSlide" class="btn-primary">Menu</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <h2 style="margin-top:0">Formulaire — enregistrer localement</h2>
+      <p class="small">Remplissez le formulaire puis <strong>Enregistrer localement</strong>. Les enregistrements restent sur votre navigateur et peuvent être soumis ultérieurement lorsque vous serez connecté.</p>
+
+      <div id="formFields">
+        <label>Nom</label>
+        <input id="inpName" placeholder="Alice Dupont" />
+        <label>Email</label>
+        <input id="inpEmail" placeholder="alice@example.com" style="display:none;" />
+        <label>Téléphone</label>
+        <input id="inpPhone" placeholder="+229 90 00 00 00" style="display:none;" />
+        <label>Commentaire</label>
+        <textarea id="inpComment" rows="3" placeholder="Notes..." style="display:none;"></textarea>
+
+        <div class="row" style="margin-top:10px; display:none;" id="formButtons">
+          <button id="saveLocal" class="btn-primary">Enregistrer localement</button>
+          <button id="clearForm">Réinitialiser</button>
+          <div class="space"></div>
+          <button id="submitNow">Soumettre maintenant</button>
+        </div>
+      </div>
+
+      <hr style="margin:16px 0" />
+      <h3 style="margin:0">Enregistrements locaux</h3>
+      <p class="small">Les éléments sauvegardés localement. Cliquez pour éditer ou soumettre.</p>
+      <div class="list" id="savedList"></div>
+    </section>
+
+    <aside class="card">
+      <h3>Actions rapides</h3>
+      <div style="margin-top:8px">
+        <div class="small">Utilisateur connecté : <strong id="userLabel">aucun</strong></div>
+        <div style="height:8px"></div>
+        <button id="submitQueued" class="btn-primary">Soumettre les fichiers en file d'attente</button>
+        <div style="height:8px"></div>
+        <button id="exportJson">Exporter JSON</button>
+        <button id="importJson">Importer JSON</button>
+        <div style="height:10px"></div>
+        <div class="small">Préférences</div>
+        <div style="height:6px"></div>
+        <label><input type="checkbox" id="autoSubmitWhenOnline"> Soumettre automatiquement quand en ligne et connecté</label>
+        <div style="height:10px"></div>
+        <button id="clearAll" class="danger">Supprimer tout (local)</button>
+      </div>
+
+      <hr style="margin:12px 0" />
+      <h4 style="margin:0">File d'attente</h4>
+      <div id="queueList" class="list"></div>
+    </aside>
+  </main>
+
+  <footer>
+    Prototype — données stockées dans <code>localStorage</code>. Testez en mode hors-ligne puis revenez en ligne pour soumettre.
+  </footer>
+</div>
+
+<!-- Slide Panel -->
+<div id="slidePanel">
+  <h3>Menu</h3>
+  <button id="closeSlide">Fermer</button>
+  <button id="openLogin">Se connecter</button>
+  <button id="openSettings">Paramètres</button>
+  <button id="openDrafts">Brouillons</button>
+</div>
+
+<!-- Login modal -->
+<div id="loginModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);align-items:center;justify-content:center">
+  <div style="width:360px;background:#fff;padding:16px;border-radius:10px;margin:auto">
+    <h3>Connexion</h3>
+    <label>Nom d'utilisateur</label>
+    <input id="loginUser" placeholder="user" />
+    <label>Mot de passe</label>
+    <input id="loginPass" type="password" placeholder="pass" />
+    <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
+      <button id="closeLogin">Fermer</button>
+      <button id="doLogin" class="btn-primary">Se connecter</button>
+    </div>
+    <p class="small">(Prototype: toute paire non vide fonctionne)</p>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div id="settingsModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);align-items:center;justify-content:center">
+  <div style="width:420px;background:#fff;padding:16px;border-radius:10px;margin:auto">
+    <h3>Paramètres</h3>
+    <label>Nom du propriétaire (métadonnée)</label>
+    <input id="ownerName" placeholder="Votre nom" />
+    <label>URL de soumission (simulée)</label>
+    <input id="submitUrl" placeholder="https://exemple/api/submit (laisser vide = simulation)" />
+    <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
+      <button id="closeSettings">Fermer</button>
+      <button id="saveSettings" class="btn-primary">Sauvegarder</button>
+    </div>
+    <p class="small">Les paramètres sont sauvegardés dans localStorage.</p>
+  </div>
+</div>
+
+<script>
+// --- Slide panel ---
+document.getElementById('openSlide').addEventListener('click',()=>{document.getElementById('slidePanel').style.right='0'});
+document.getElementById('closeSlide').addEventListener('click',()=>{document.getElementById('slidePanel').style.right='-260px'});
+
+// --- Progressive form animation ---
+const inpName = document.getElementById('inpName');
+const inpEmail = document.getElementById('inpEmail');
+const inpPhone = document.getElementById('inpPhone');
+const inpComment = document.getElementById('inpComment');
+const formButtons = document.getElementById('formButtons');
+
+inpName.addEventListener('input',()=>{ inpEmail.style.display = inpName.value.trim() ? 'block' : 'none'; });
+inpEmail.addEventListener('input',()=>{ inpPhone.style.display = inpEmail.value.trim() ? 'block' : 'none'; });
+inpPhone.addEventListener('input',()=>{ inpComment.style.display = inpPhone.value.trim() ? 'block' : 'none'; });
+inpComment.addEventListener('input',()=>{ formButtons.style.display = inpComment.value.trim() ? 'flex' : 'none'; });
+
+// --- Utilities ---
+const LS_KEY = 'offline_records_v1', SETTINGS_KEY='offline_settings_v1', USER_KEY='offline_user_v1';
+
+function readStorage(){ try{return JSON.parse(localStorage.getItem(LS_KEY)||'[]')}catch(e){return[]} }
+function writeStorage(arr){ localStorage.setItem(LS_KEY,JSON.stringify(arr)) }
+function readSettings(){ try{return JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')}catch(e){return{}} }
+function writeSettings(o){ localStorage.setItem(SETTINGS_KEY,JSON.stringify(o)) }
+function readUser(){ try{return JSON.parse(localStorage.getItem(USER_KEY)||'null')}catch(e){return null } }
+function writeUser(u){ localStorage.setItem(USER_KEY,JSON.stringify(u)) }
+function clearAllStorage(){ localStorage.removeItem(LS_KEY); localStorage.removeItem(SETTINGS_KEY); localStorage.removeItem(USER_KEY) }
+
+// --- State ---
+let settings = readSettings(), currentUser=readUser();
+
+// --- DOM refs ---
+const savedList=document.getElementById('savedList'), queueList=document.getElementById('queueList'), onlineBadge=document.getElementById('onlineBadge'), userLabel=document.getElementById('userLabel');
+
+// --- Render ---
+function render(){
+  const arr=readStorage();
+  savedList.innerHTML=''; arr.forEach((it,idx)=>{
+    const el=document.createElement('div'); el.className='item';
+    el.innerHTML=`<div style="display:flex;align-items:center;gap:8px"><div style='flex:1'><strong>${escapeHtml(it.name||'—')}</strong><div class='small'>${escapeHtml(it.email||'')} • ${escapeHtml(it.phone||'')}</div></div><div class='small'>${new Date(it.created||Date.now()).toLocaleString()}</div></div>`;
+    const btns=document.createElement('div'); btns.style.marginTop='8px';
+    const edit=document.createElement('button'); edit.textContent='Éditer'; edit.onclick=()=> loadIntoForm(idx);
+    const queue=document.createElement('button'); queue.textContent='Mettre en file'; queue.onclick=()=> addToQueue(idx);
+    const del=document.createElement('button'); del.textContent='Supprimer'; del.onclick=()=>{ if(confirm('Supprimer cet enregistrement local ?')){ arr.splice(idx,1); writeStorage(arr); render(); }};
+    btns.appendChild(edit); btns.appendChild(queue); btns.appendChild(del);
+    el.appendChild(btns); savedList.appendChild(el);
+  });
+  const queue=arr.filter(a=>a.status==='queued');
+  queueList.innerHTML=''; if(queue.length===0){ queueList.innerHTML='<div class="small">(vide)</div>'}
+  queue.forEach((it)=>{
+    const el=document.createElement('div'); el.className='item';
+    el.innerHTML=`<div><strong>${escapeHtml(it.name||'—')}</strong><div class='small'>${escapeHtml(it.email||'')}</div></div>`;
+    const btn=document.createElement('button'); btn.textContent='Supprimer de la file'; btn.onclick=()=>{
+      const all=readStorage(); const idxAll=all.findIndex(x=>x.id===it.id); if(idxAll>-1){ all.splice(idxAll,1); writeStorage(all); render() }
+    }
+    el.appendChild(btn); queueList.appendChild(el);
+  });
+
+  onlineBadge.textContent = navigator.onLine ? 'en ligne':'hors-ligne';
+  onlineBadge.style.background = navigator.onLine ? '#e6f5ff':'#fff5e6';
+  userLabel.textContent = currentUser ? (currentUser.username||currentUser) : 'aucun';
+}
+
+// --- Helpers ---
+function escapeHtml(s){ if(!s) return ''; return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]) }
+function addRecord(data){ const arr=readStorage(); data.id=data.id||('r_'+Date.now()+'_'+Math.floor(Math.random()*9999)); data.created=data.created||Date.now(); arr.unshift(data); writeStorage(arr); render(); }
+function loadIntoForm(idx){ const arr=readStorage(); const it=arr[idx]; if(!it) return; inpName.value=it.name||''; inpEmail.value=it.email||''; inpPhone.value=it.phone||''; inpComment.value=it.comment||''; inpEmail.style.display='block'; inpPhone.style.display='block'; inpComment.style.display='block'; formButtons.style.display='flex'; }
+function addToQueue(idx){ const arr=readStorage(); if(!arr[idx]) return; arr[idx].status='queued'; writeStorage(arr); render(); }
+
+// --- UI events ---
+document.getElementById('saveLocal').addEventListener('click',()=>{
+  const name=inpName.value.trim(), email=inpEmail.value.trim(), phone=inpPhone.value.trim(), comment=inpComment.value.trim();
+  if(!name||!email){ alert('Veuillez renseigner au minimum le nom et l\'email'); return }
+  addRecord({name,email,phone,comment, status:'local'});
+  inpName.value=''; inpEmail.value=''
+  ''; inpPhone.value=''; inpComment.value=''; 
+  inpEmail.style.display='none'; inpPhone.style.display='none'; inpComment.style.display='none'; 
+  formButtons.style.display='none';
+});
+
+document.getElementById('clearForm').addEventListener('click',()=>{
+  if(confirm('Vider le formulaire ?')){
+    inpName.value=''; inpEmail.value=''; inpPhone.value=''; inpComment.value='';
+    inpEmail.style.display='none'; inpPhone.style.display='none'; inpComment.style.display='none'; 
+    formButtons.style.display='none';
+  }
+});
+
+document.getElementById('submitNow').addEventListener('click', async ()=>{
+  const name = inpName.value.trim();
+  const email = inpEmail.value.trim();
+  if(!name||!email){ alert('Nom et email requis pour soumettre'); return }
+  const payload={name,email,phone:inpPhone.value.trim(),comment:inpComment.value.trim()};
+  if(!currentUser){ alert('Vous devez être connecté pour soumettre.'); openLogin(); return }
+  if(!navigator.onLine){ if(confirm('Vous êtes hors-ligne. Voulez-vous enregistrer en file d\'attente ?')){ addRecord({...payload,status:'queued'}); return } else return }
+  await trySubmitPayload(payload);
+});
+
+document.getElementById('submitQueued').addEventListener('click', async ()=>{
+  if(!currentUser){ alert('Connectez-vous d\'abord'); openLogin(); return }
+  await submitQueue();
+});
+
+async function submitQueue(){
+  const arr=readStorage(); const queued=arr.filter(x=>x.status==='queued');
+  if(queued.length===0){ alert('Aucun élément en file'); return }
+  for(const item of queued.slice()){
+    const ok=await trySubmitPayload(item);
+    if(ok){
+      const all=readStorage(); const idx=all.findIndex(x=>x.id===item.id); if(idx>-1){ all.splice(idx,1); writeStorage(all) }
+    }
+  }
+  render();
+}
+
+async function trySubmitPayload(payload){
+  const s=readSettings(); const url=s.submitUrl||'';
+  try{
+    if(!url){ await fakeNetworkSubmit(payload) } else {
+      const resp=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-User':currentUser.username||''},body:JSON.stringify(payload)});
+      if(!resp.ok) throw new Error('erreur réseau');
+    }
+    alert('Soumission réussie pour: '+(payload.name||'—')); return true;
+  }catch(e){ console.warn('submit failed',e); alert('Soumission échouée — reste en file');
+    const all=readStorage(); const idx=all.findIndex(x=>x.id===payload.id); if(idx>-1){ all[idx].status='queued'; writeStorage(all) }
+    return false;
+  }
+}
+
+function fakeNetworkSubmit(payload){ return new Promise((res,rej)=>{ setTimeout(()=>{ if(!navigator.onLine) return rej(new Error('offline')); res(true); },700) }); }
+
+// --- Login ---
+function openLogin(){ document.getElementById('loginModal').style.display='flex'; }
+function closeLogin(){ document.getElementById('loginModal').style.display='none'; }
+document.getElementById('openLogin').addEventListener('click', openLogin);
+document.getElementById('closeLogin').addEventListener('click', closeLogin);
+document.getElementById('doLogin').addEventListener('click', ()=>{
+  const u=document.getElementById('loginUser').value.trim();
+  const p=document.getElementById('loginPass').value.trim();
+  if(!u||!p){ alert('user + pass requis'); return }
+  currentUser={username:u}; writeUser(currentUser); closeLogin(); render();
+});
+
+// --- Settings ---
+function openSettings(){ 
+  document.getElementById('settingsModal').style.display='flex';
+  document.getElementById('ownerName').value = settings.ownerName||'';
+  document.getElementById('submitUrl').value = settings.submitUrl||'';
+}
+function closeSettings(){ document.getElementById('settingsModal').style.display='none'; }
+document.getElementById('openSettings').addEventListener('click', openSettings);
+document.getElementById('closeSettings').addEventListener('click', closeSettings);
+document.getElementById('saveSettings').addEventListener('click', ()=>{
+  settings.ownerName=document.getElementById('ownerName').value.trim();
+  settings.submitUrl=document.getElementById('submitUrl').value.trim();
+  settings.autoSubmit=document.getElementById('autoSubmitWhenOnline').checked;
+  writeSettings(settings); closeSettings(); alert('Paramètres sauvegardés');
+});
+
+// --- Export / Import ---
+document.getElementById('exportJson').addEventListener('click', ()=>{
+  const data=readStorage(); const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download='offline_records.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+});
+document.getElementById('importJson').addEventListener('click', ()=>{
+  const input=document.createElement('input'); input.type='file'; input.accept='application/json'; input.onchange=e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const reader=new FileReader();
+    reader.onload=ev=>{
+      try{ const obj=JSON.parse(ev.target.result); if(Array.isArray(obj)){ const all=readStorage(); writeStorage(obj.concat(all)); render(); alert('Import OK') } else alert('Fichier invalide') }catch(err){ alert('Erreur lecture') }
+    }
+    reader.readAsText(f);
+  }
+  input.click();
+});
+
+// --- Clear all ---
+document.getElementById('clearAll').addEventListener('click', ()=>{
+  if(confirm('Supprimer toutes les données locales ?')){ clearAllStorage(); settings={}; currentUser=null; render(); alert('Données supprimées') }
+});
+
+// --- Network events ---
+window.addEventListener('online', ()=>{ render(); if(readSettings().autoSubmit && currentUser) submitQueue() });
+window.addEventListener('offline', ()=>{ render() });
+
+// --- Drafts panel ---
+document.getElementById('openDrafts').addEventListener('click', ()=>{
+  alert('Liste des brouillons sauvegardés localement:\n\n'+JSON.stringify(readStorage(),null,2));
+});
+
+// --- Init ---
+function init(){ settings=readSettings(); currentUser=readUser(); document.getElementById('autoSubmitWhenOnline').checked=settings.autoSubmit||false; render() }
+init();
+</script>
+</body>
+</html>
